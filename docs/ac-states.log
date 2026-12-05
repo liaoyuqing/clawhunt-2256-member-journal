@@ -43,7 +43,7 @@ AC4 | 9 图上限落数据库 | 直插 9 行（绕过服务层） | 全部成功
 AC4 | 9 图上限落数据库 | 把图片改挂到已满动态 | IntegrityError 23514 | tests/test_db_constraints.py::test_trigger_blocks_update_of_post_id
 AC4 | 9 图上限落数据库 | 触发器目录定义 | BEFORE / 行级 / INSERT + UPDATE / 不覆盖 DELETE | tests/test_db_constraints.py::test_trigger_exists_in_catalog
 AC4 | 上限按动态隔离 | 两条动态各自写满 9 张 | 成功；再插第 10 行才被拒 | tests/test_db_constraints.py::test_trigger_allows_other_post_to_fill_up
-AC4 | 图片排序位部分唯一 | 软删 sort=8 后重新插入 sort=8 | 成功（软删行不占位） | tests/test_db_constraints.py::test_trigger_allows_other_post_to_fill_up
+AC4 | 图片排序位部分唯一 | 软删 sort=8 后重新插入 sort=8 | 成功（软删行不占用排序位） | tests/test_db_constraints.py::test_trigger_allows_other_post_to_fill_up
 全量 | 测试套件（第二轮） | pytest 用例数 | 41 passed | docs/evidence/pytest-pg16.log
 全量 | 测试套件（第二轮） | pytest 退出码 | 0 | docs/evidence/pytest-pg16.log
 全量 | tags CHECK 原文 | pg_get_constraintdef | tags <@ ARRAY['新品发布','融资动态','招聘','合作需求','活动回顾','日常'] | docs/evidence/*-schema-constraints.txt
