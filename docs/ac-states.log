@@ -1,0 +1,34 @@
+# AC 逐条状态（机器可读）
+
+字段：AC / 状态项 / 期望值 / 实测值 / 证据文件
+本次采集环境：PostgreSQL 16.16 + pgvector 0.8.7；Python 3.11.9；SQLAlchemy 2.0.36；Alembic 1.14.0；pytest 8.4.2
+
+AC1 | 迁移可升可降 | alembic upgrade head 退出码 | 0 | docs/evidence/*-alembic-roundtrip.log
+AC1 | 迁移可升可降 | alembic downgrade base 退出码 | 0 | docs/evidence/*-alembic-roundtrip.log
+AC1 | 迁移可升可降 | alembic upgrade head（第二次）退出码 | 0 | docs/evidence/*-alembic-roundtrip.log
+AC1 | alembic check 无漂移 | 退出码 | 0 | docs/evidence/*-alembic-roundtrip.log
+AC1 | alembic check 无漂移 | 输出 | No new upgrade operations detected. | docs/evidence/*-alembic-roundtrip.log
+AC1 | 3 张表建成 | 表数量 | 3 | docs/evidence/*-schema-columns.txt
+AC1 | 枚举类型建成 | 枚举类型数量 | 2 | docs/evidence/*-schema-columns.txt
+AC1 | downgrade 后表清空 | 残留表数量 | 0 | docs/evidence/*-alembic-roundtrip.log
+AC1 | downgrade 后枚举清空 | 残留枚举数量 | 0 | docs/evidence/*-alembic-roundtrip.log
+AC2 | 重复点赞只保留 1 条有效 | 同一 (post_id, member_id) 记录数 | 1 | tests/test_ac2_like_uniqueness.py
+AC2 | 重复点赞只保留 1 条有效 | 复用同一条记录 id | True | tests/test_ac2_like_uniqueness.py
+AC2 | 第 2 条有效点赞被拒 | 数据库部分唯一索引 | IntegrityError | tests/test_ac2_like_uniqueness.py
+AC2 | 取消点赞写 deleted_at | 有效点赞数 | 0 | tests/test_ac2_like_uniqueness.py
+AC2 | 取消后再次点赞成功 | 新记录 deleted_at | NULL | tests/test_ac2_like_uniqueness.py
+AC2 | 取消后再次点赞成功 | 有效点赞数 | 1 | tests/test_ac2_like_uniqueness.py
+AC2 | 取消后再次点赞成功 | 历史记录数（1 软删 + 1 有效） | 2 | tests/test_ac2_like_uniqueness.py
+AC2 | 不同会员互不影响 | 有效点赞数 | 2 | tests/test_ac2_like_uniqueness.py
+AC3 | 信息流查询命中索引 | EXPLAIN 计划节点 | Index Scan using ix_member_posts_feed | docs/evidence/*-explain-feed-index.txt
+AC3 | 信息流查询命中索引 | 索引条件 | site_id 与 status 均为 Index Cond | docs/evidence/*-explain-feed-index.txt
+AC3 | 索引列顺序正确 | 索引列 | site_id ASC, status ASC, published_at DESC, id ASC | docs/evidence/*-schema-indexes.txt
+AC3 | 造数规模 | 已发布动态行数 | 2000 | docs/evidence/*-explain-feed-index.txt
+AC4 | 第 10 张图片被拒（模型层） | sort=9 构造结果 | InvalidPostData | tests/test_ac4_image_limit.py
+AC4 | 第 10 张图片被拒（服务层） | 第 10 次 attach_image 结果 | ImageLimitExceeded | tests/test_ac4_image_limit.py
+AC4 | 第 10 张图片被拒（数据库层） | 直接 SQL 插 sort=9 | IntegrityError | tests/test_ac4_image_limit.py
+AC4 | 第 10 张图片被拒（数据库层） | image_count 改 10 | IntegrityError | tests/test_ac4_image_limit.py
+AC4 | 正向对照：9 张合法 | 写入成功图片数 | 9 | tests/test_ac4_image_limit.py
+AC4 | 正向对照：9 张合法 | image_count | 9 | tests/test_ac4_image_limit.py
+全量 | 测试套件 | pytest 用例数 | 31 passed | docs/evidence/pytest-pg16.log
+全量 | 测试套件 | pytest 退出码 | 0 | docs/evidence/pytest-pg16.log

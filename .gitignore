@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# 本地环境与密钥（不得入库）
+.env
+.env.*
+!*.env.example
+
+# 本地临时目录（数据库测试、克隆验证）
+clean/
+clean-*/
+_tmp/
+_local/
+
+# 交付流程内部文件（不入库）
+REQUIREMENT.md
+REVIEW.md
+REVIEW-ROUND-*.md
+BLOCKER.md
+session-id.txt
+PROBLEM.json
+AC.md
+*.tar.gz

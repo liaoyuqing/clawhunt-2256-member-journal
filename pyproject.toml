@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "member-journal"
+version = "1.0.0"
+description = "会员空间平台 · 航海日志（会员动态）数据表：SQLAlchemy 2 模型、Alembic 迁移与约束测试"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "SQLAlchemy>=2.0,<3.0",
+  "alembic>=1.13,<2.0",
+  "psycopg[binary]>=3.1,<4.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8.0,<9.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+markers = [
+  "ac1: 迁移可升可降与 alembic check 无漂移",
+  "ac2: 点赞唯一性与取消后重赞",
+  "ac3: 信息流查询命中索引（EXPLAIN）",
+  "ac4: 同一动态图片数量上限",
+]

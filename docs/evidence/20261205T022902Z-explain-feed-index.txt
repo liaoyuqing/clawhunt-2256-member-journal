@@ -1,0 +1,9 @@
+-- 信息流查询 EXPLAIN（PostgreSQL 16 实测输出）--
+-- SQL: SELECT id, content, published_at FROM member_posts
+--      WHERE site_id = :site_id AND status = :status
+--      ORDER BY published_at DESC, id LIMIT 20
+rows_seeded: 2000
+
+Limit  (cost=0.28..3.41 rows=20 width=81)
+  ->  Index Scan using ix_member_posts_feed on member_posts  (cost=0.28..626.59 rows=4000 width=81)
+        Index Cond: ((site_id = '22222222-2222-4222-8222-222222222222'::uuid) AND (status = 'published'::member_post_status))
