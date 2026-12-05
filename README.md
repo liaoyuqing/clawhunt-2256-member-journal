@@ -182,6 +182,22 @@ python scripts/collect_evidence.py --rows 2000
 
 合计 **41 条用例**，全部需要 PostgreSQL 16（纯模型那 18 条除外）。
 
+### 共享库下的健壮性
+
+`pg_class` / `pg_constraint` / `pg_trigger` / `pg_proc` 都是**库级**目录，不按 schema 隔离，
+而测试库往往由多人共用。因此所有目录类断言都按当前 schema 的 oid 限定：
+
+```sql
+AND t.relnamespace = current_schema()::regnamespace   -- 表/约束
+AND c.relnamespace = (:s)::regnamespace               -- 触发器
+AND p.pronamespace = current_schema()::regnamespace   -- 函数
+```
+
+触发器函数名从 `pg_proc.proname` 取，而不是 `tgfoid::regproc::text`（后者在别的 schema
+也有同名函数时会输出带 schema 前缀的名字，把断言变成假失败）。
+若买方已在默认 schema 或别的 schema 迁移过同名表，本套用例照样通过；
+`scripts/collect_evidence.py` 的采集查询同样全部带 schema 限定。
+
 ## 对接点（依赖其它工单的部分）
 
 本单无强依赖，可独立集成。以下为**预留对接点**，接入方按下述约定即可，无需改本单代码：

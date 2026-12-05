@@ -84,15 +84,21 @@ def _sqlstate(exc: IntegrityError) -> str | None:
 
 
 def test_tags_preset_check_exists_in_catalog(pg_engine, schema_name):
-    """约束确实存在于数据库目录中，且定义包含 6 个预设标签。"""
+    """约束确实存在于数据库目录中，且定义包含 6 个预设标签。
+
+    pg_class / pg_constraint 是**库级共享**的：共享测试库或买方先在别的 schema 建过同名表时，
+    只按 relname 过滤会命中多行（MultipleResultsFound）。这里按当前 schema 的 oid 限定，
+    保证只反射本用例自己那一套表。
+    """
     with pg_engine.connect() as conn:
         row = conn.execute(
             text(
                 "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c "
                 "JOIN pg_class t ON t.oid = c.conrelid "
-                "WHERE c.conname = :n AND t.relname = 'member_posts'"
+                "WHERE c.conname = :n AND t.relname = 'member_posts' "
+                "  AND t.relnamespace = (:s)::regnamespace"
             ),
-            {"n": TAGS_CHECK},
+            {"n": TAGS_CHECK, "s": schema_name},
         ).scalar_one_or_none()
     assert row is not None, "数据库里找不到 " + TAGS_CHECK
     for tag in PRESET:
@@ -142,15 +148,22 @@ def test_tags_over_three_still_rejected(db_session, ids):
 
 
 def test_trigger_exists_in_catalog(pg_engine, schema_name):
-    """触发器存在于图片表上，时机 BEFORE、行级，事件覆盖 INSERT 与 UPDATE。"""
+    """触发器存在于图片表上，时机 BEFORE、行级，事件覆盖 INSERT 与 UPDATE。
+
+    同样按当前 schema 限定；函数名走 pg_proc.proname 而不是 tgfoid::regproc::text ——
+    后者在共享库里可能输出 schema 限定名（`别的schema.fn_...`），把断言变成假失败。
+    """
     with pg_engine.connect() as conn:
         row = conn.execute(
             text(
-                "SELECT t.tgname, t.tgfoid::regproc::text AS fn, t.tgtype "
-                "FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
-                "WHERE t.tgname = :n AND c.relname = 'member_post_images'"
+                "SELECT t.tgname, p.proname AS fn, t.tgtype "
+                "FROM pg_trigger t "
+                "JOIN pg_class c ON c.oid = t.tgrelid "
+                "JOIN pg_proc p ON p.oid = t.tgfoid "
+                "WHERE t.tgname = :n AND c.relname = 'member_post_images' "
+                "  AND c.relnamespace = (:s)::regnamespace"
             ),
-            {"n": TRIGGER},
+            {"n": TRIGGER, "s": schema_name},
         ).mappings().one_or_none()
 
     assert row is not None, "数据库里找不到触发器 " + TRIGGER
@@ -162,6 +175,7 @@ def test_trigger_exists_in_catalog(pg_engine, schema_name):
     assert tgtype & 4, "应覆盖 INSERT"
     assert tgtype & 16, "应覆盖 UPDATE"
     assert not (tgtype & 8), "不应覆盖 DELETE"
+
 
 def test_nine_images_accepted_at_db_level(db_session, ids):
     """绕过服务层直插 9 行全部成功（触发器不误伤上限内的写入）。"""
