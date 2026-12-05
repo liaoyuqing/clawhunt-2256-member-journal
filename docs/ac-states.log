@@ -32,3 +32,19 @@ AC4 | 正向对照：9 张合法 | 写入成功图片数 | 9 | tests/test_ac4_im
 AC4 | 正向对照：9 张合法 | image_count | 9 | tests/test_ac4_image_limit.py
 全量 | 测试套件 | pytest 用例数 | 31 passed | docs/evidence/pytest-pg16.log
 全量 | 测试套件 | pytest 退出码 | 0 | docs/evidence/pytest-pg16.log
+# ---- 第二轮（A.0 打回后补的数据库级硬约束）----
+AC4 | tags 取值域落数据库 | 非法标签直插 | IntegrityError, SQLSTATE 23514, 约束 ck_member_posts_tags_preset | tests/test_db_constraints.py::test_illegal_tag_rejected_by_db_check
+AC4 | tags 取值域落数据库 | 6 个预设标签直插 | 全部成功（含空数组） | tests/test_db_constraints.py::test_valid_preset_tags_accepted_by_db
+AC4 | tags 取值域落数据库 | 约束在目录中的定义 | 含全部 6 个预设标签 | tests/test_db_constraints.py::test_tags_preset_check_exists_in_catalog
+AC4 | tags 取值域落数据库 | 4 个合法标签（超数量） | IntegrityError 23514, ck_member_posts_tags_count | tests/test_db_constraints.py::test_tags_over_three_still_rejected
+AC4 | 9 图上限落数据库 | 已有 9 行时直插第 10 行 | IntegrityError, SQLSTATE 23514, message 含 image limit exceeded | tests/test_db_constraints.py::test_tenth_image_rejected_by_trigger
+AC4 | 9 图上限落数据库 | 被拒后行数 | 仍为 9 | tests/test_db_constraints.py::test_tenth_image_rejected_by_trigger
+AC4 | 9 图上限落数据库 | 直插 9 行（绕过服务层） | 全部成功 | tests/test_db_constraints.py::test_nine_images_accepted_at_db_level
+AC4 | 9 图上限落数据库 | 把图片改挂到已满动态 | IntegrityError 23514 | tests/test_db_constraints.py::test_trigger_blocks_update_of_post_id
+AC4 | 9 图上限落数据库 | 触发器目录定义 | BEFORE / 行级 / INSERT + UPDATE / 不覆盖 DELETE | tests/test_db_constraints.py::test_trigger_exists_in_catalog
+AC4 | 上限按动态隔离 | 两条动态各自写满 9 张 | 成功；再插第 10 行才被拒 | tests/test_db_constraints.py::test_trigger_allows_other_post_to_fill_up
+AC4 | 图片排序位部分唯一 | 软删 sort=8 后重新插入 sort=8 | 成功（软删行不占位） | tests/test_db_constraints.py::test_trigger_allows_other_post_to_fill_up
+全量 | 测试套件（第二轮） | pytest 用例数 | 41 passed | docs/evidence/pytest-pg16.log
+全量 | 测试套件（第二轮） | pytest 退出码 | 0 | docs/evidence/pytest-pg16.log
+全量 | tags CHECK 原文 | pg_get_constraintdef | tags <@ ARRAY['新品发布','融资动态','招聘','合作需求','活动回顾','日常'] | docs/evidence/*-schema-constraints.txt
+全量 | 触发器原文 | pg_get_triggerdef | CREATE TRIGGER trg_member_post_images_limit BEFORE INSERT OR UPDATE OF post_id ... | docs/evidence/*-schema-triggers.txt

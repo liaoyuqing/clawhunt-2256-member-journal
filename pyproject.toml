@@ -29,4 +29,5 @@ markers = [
   "ac2: 点赞唯一性与取消后重赞",
   "ac3: 信息流查询命中索引（EXPLAIN）",
   "ac4: 同一动态图片数量上限",
+  "dbconstraint: 数据库侧硬约束（tags 取值域 CHECK / 图片数量触发器）",
 ]

@@ -138,6 +138,11 @@ class MemberPost(Base):
             "cardinality(tags) <= 3",
             name="ck_member_posts_tags_count",
         ),
+        # 标签取值域：数据库层强制只能取自 6 个预设标签
+        CheckConstraint(
+            "tags <@ ARRAY['新品发布','融资动态','招聘','合作需求','活动回顾','日常']::varchar[]",
+            name="ck_member_posts_tags_preset",
+        ),
         CheckConstraint(
             "image_count >= 0 AND image_count <= 9",
             name="ck_member_posts_image_count_range",
@@ -246,7 +251,16 @@ class MemberPostImage(Base):
     post: Mapped[MemberPost] = relationship(back_populates="images")
 
     __table_args__ = (
-        UniqueConstraint("post_id", "sort", name="uq_member_post_images_post_sort"),
+        # 部分唯一索引：同一动态的「有效」图片不会出现重复排序位。
+        # 必须带 WHERE deleted_at IS NULL —— 否则软删的行仍占用 (post_id, sort)，
+        # 「删掉一张再补一张」会被唯一约束挡住，与软删除语义冲突。
+        Index(
+            "uq_member_post_images_post_sort",
+            "post_id",
+            "sort",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
         CheckConstraint(
             "sort >= 0 AND sort <= 8",
             name="ck_member_post_images_sort_range",

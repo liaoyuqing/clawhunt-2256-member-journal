@@ -28,6 +28,8 @@ FEED_SQL = text(
     "LIMIT 20"
 )
 
+# 说明：pg_class 是库级共享的，别的 schema 可能有同名索引，必须按当前 schema 限定，
+# 否则在共享测试库上会串到别人的索引。
 INDEX_COLS_SQL = text(
     "SELECT a.attname, "
     "  CASE WHEN (i.indoption[k] & 1) = 1 THEN 'DESC' ELSE 'ASC' END AS dir "
@@ -36,6 +38,7 @@ INDEX_COLS_SQL = text(
     "CROSS JOIN LATERAL generate_subscripts(i.indkey, 1) AS k "
     "JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[k] "
     "WHERE c.relname = :idx "
+    "  AND c.relnamespace = current_schema()::regnamespace "
     "ORDER BY k"
 )
 

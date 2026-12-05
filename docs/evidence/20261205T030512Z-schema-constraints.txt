@@ -1,0 +1,10 @@
+member_post_images| ck_member_post_images_size_positive| CHECK (((width > 0) AND (height > 0)))
+member_post_images| ck_member_post_images_sort_range| CHECK (((sort >= 0) AND (sort <= 8)))
+member_post_images| fk_member_post_images_post_id_member_posts| FOREIGN KEY (post_id) REFERENCES member_posts(id) ON DELETE CASCADE
+member_post_likes| fk_member_post_likes_post_id_member_posts| FOREIGN KEY (post_id) REFERENCES member_posts(id) ON DELETE CASCADE
+member_posts| ck_member_posts_content_length| CHECK ((char_length((content)::text) <= 1000))
+member_posts| ck_member_posts_image_count_range| CHECK (((image_count >= 0) AND (image_count <= 9)))
+member_posts| ck_member_posts_like_count_non_negative| CHECK ((like_count >= 0))
+member_posts| ck_member_posts_published_at_required| CHECK (((published_at IS NOT NULL) OR (status <> 'published'::member_post_status)))
+member_posts| ck_member_posts_tags_count| CHECK ((cardinality(tags) <= 3))
+member_posts| ck_member_posts_tags_preset| CHECK ((tags <@ ARRAY['新品发布'::character varying, '融资动态'::character varying, '招聘'::character varying, '合作需求'::character varying, '活动回顾'::character varying, '日常'::character varying]))

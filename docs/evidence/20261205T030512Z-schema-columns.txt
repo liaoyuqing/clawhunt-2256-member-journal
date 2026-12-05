@@ -1,0 +1,39 @@
+member_post_images| 1| id| uuid| NO| None
+member_post_images| 2| org_id| uuid| NO| None
+member_post_images| 3| site_id| uuid| NO| None
+member_post_images| 4| created_at| timestamp with time zone| NO| None
+member_post_images| 5| created_by| bigint| NO| None
+member_post_images| 6| updated_at| timestamp with time zone| NO| None
+member_post_images| 7| deleted_at| timestamp with time zone| YES| None
+member_post_images| 8| post_id| uuid| NO| None
+member_post_images| 9| object_key| character varying| NO| None
+member_post_images| 10| width| integer| NO| None
+member_post_images| 11| height| integer| NO| None
+member_post_images| 12| sort| smallint| NO| None
+member_post_images| 13| sec_check_status| USER-DEFINED| NO| 'pending'::member_post_sec_check_status
+member_post_likes| 1| id| uuid| NO| None
+member_post_likes| 2| org_id| uuid| NO| None
+member_post_likes| 3| site_id| uuid| NO| None
+member_post_likes| 4| created_at| timestamp with time zone| NO| None
+member_post_likes| 5| created_by| bigint| NO| None
+member_post_likes| 6| updated_at| timestamp with time zone| NO| None
+member_post_likes| 7| deleted_at| timestamp with time zone| YES| None
+member_post_likes| 8| post_id| uuid| NO| None
+member_post_likes| 9| member_id| uuid| NO| None
+member_posts| 1| id| uuid| NO| None
+member_posts| 2| org_id| uuid| NO| None
+member_posts| 3| site_id| uuid| NO| None
+member_posts| 4| created_at| timestamp with time zone| NO| None
+member_posts| 5| created_by| bigint| NO| None
+member_posts| 6| updated_at| timestamp with time zone| NO| None
+member_posts| 7| deleted_at| timestamp with time zone| YES| None
+member_posts| 8| author_member_id| uuid| NO| None
+member_posts| 9| author_company_id| uuid| NO| None
+member_posts| 10| content| character varying| NO| None
+member_posts| 11| tags| ARRAY| NO| None
+member_posts| 12| image_count| integer| NO| 0
+member_posts| 13| status| USER-DEFINED| NO| 'pending_review'::member_post_status
+member_posts| 14| review_reason| character varying| YES| None
+member_posts| 15| like_count| integer| NO| 0
+member_posts| 16| published_at| timestamp with time zone| YES| None
+member_posts| 17| related_event_id| uuid| YES| None

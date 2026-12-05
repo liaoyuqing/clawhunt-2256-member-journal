@@ -96,7 +96,8 @@ python scripts/collect_evidence.py --rows 2000
 | `*-explain-feed-index.txt` | 信息流查询的真实 EXPLAIN 输出 |
 | `*-schema-indexes.txt` | 3 张表上全部索引的 `CREATE INDEX` 原文 |
 | `*-schema-columns.txt` | 3 张表的列、类型、可空性、默认值 |
-| `*-schema-constraints.txt` | 3 张表的 CHECK / FK / UNIQUE 约束 |
+| `*-schema-constraints.txt` | 3 张表的 CHECK / FK / UNIQUE 约束（含 `ck_member_posts_tags_preset`） |
+| `*-schema-triggers.txt` | 触发器定义与 `fn_member_post_images_limit` 函数体原文 |
 | `*-alembic-roundtrip.log` | upgrade→downgrade→upgrade→check 四步的真实输出与退出码 |
 
 ## 数据表设计
@@ -111,7 +112,7 @@ python scripts/collect_evidence.py --rows 2000
 | author_member_id | UUID | NOT NULL | 作者会员 ID |
 | author_company_id | UUID | NOT NULL | 作者所属企业 ID |
 | content | VARCHAR(1000) | NOT NULL, `char_length <= 1000` | 正文，≤1000 字 |
-| tags | VARCHAR(64)[] | NOT NULL, `cardinality <= 3` | 最多 3 个预设标签 |
+| tags | VARCHAR(64)[] | NOT NULL, `cardinality <= 3` + `tags <@ ARRAY[6 个预设标签]` | 最多 3 个，且取值必须在 6 个预设标签内（数据库 CHECK `ck_member_posts_tags_preset`） |
 | image_count | INTEGER | NOT NULL, `0..9` | 冗余图片计数 |
 | status | member_post_status | NOT NULL, 默认 `pending_review` | 审核状态枚举 |
 | review_reason | VARCHAR(500) | NULL | 审核驳回原因 |
@@ -132,7 +133,13 @@ python scripts/collect_evidence.py --rows 2000
 | sort | SMALLINT | NOT NULL, `0..8` | 排序位，对应最多 9 张 |
 | sec_check_status | member_post_sec_check_status | NOT NULL, 默认 `pending` | 图片安全检查状态 |
 
-另有 `UNIQUE (post_id, sort)` 保证同一动态不会出现重复排序位。
+另有部分唯一索引 `uq_member_post_images_post_sort UNIQUE (post_id, sort) WHERE deleted_at IS NULL`：
+同一动态的**有效**图片不会出现重复排序位，且软删行不占用排序位（否则「删一张补一张」会被挡住）。
+
+同一动态最多 9 张由**四层**共同保证：模型层 `@validates`（sort 0–8）→ 服务层 `attach_image()` 计数 →
+行级 CHECK（`sort 0..8`、`image_count 0..9`）→ **数据库触发器 `trg_member_post_images_limit`**
+（`BEFORE INSERT OR UPDATE OF post_id`，超限抛 SQLSTATE 23514）。
+绕过服务层直连 SQL 也写不进第 10 行。取舍与并发分析见 [`docs/db-tradeoffs.md`](docs/db-tradeoffs.md)。
 
 ### member_post_likes（动态点赞）
 
@@ -163,10 +170,17 @@ python scripts/collect_evidence.py --rows 2000
 | AC1 迁移可升可降，alembic check 无漂移 | `tests/test_ac1_migration_roundtrip.py` | upgrade→downgrade→upgrade 后 `alembic check` 报 `No new upgrade operations detected.` |
 | AC2 同会员同动态只有 1 条有效点赞，取消后可再赞 | `tests/test_ac2_like_uniqueness.py` | 服务层幂等 + 数据库部分唯一索引拒绝 + 软删后重赞 |
 | AC3 按 site 查 published 并按 published_at 倒序命中索引 | `tests/test_ac3_feed_index_explain.py` | 真实 EXPLAIN 出现 `Index Scan using ix_member_posts_feed` |
-| AC4 第 10 张图片被拒绝 | `tests/test_ac4_image_limit.py` | 模型层 sort 越界 + 服务层超限 + 数据库 CHECK |
+| AC4 第 10 张图片被拒绝 | `tests/test_ac4_image_limit.py`；`tests/test_db_constraints.py` | 模型层 sort 越界 + 服务层超限 + 数据库 CHECK + **触发器拒绝第 10 行（23514）** |
 
-另有 `tests/test_model_constraints.py` 覆盖内容长度、标签域与数量、sort 取值域、
-枚举定义、统一 7 字段、索引与约束声明等纯模型约束（不连数据库也能跑）。
+另有：
+
+- `tests/test_model_constraints.py`：内容长度、标签域与数量、sort 取值域、枚举定义、统一 7 字段、
+  索引与约束声明等纯模型约束（不连数据库也能跑，18 条）。
+- `tests/test_db_constraints.py`：**数据库侧硬约束**，全部绕过服务层与模型层直接走原生 SQL ——
+  非法标签被 CHECK 拒（SQLSTATE 23514）、第 10 张图片被触发器拒（23514）、把图片改挂到已满动态被拒、
+  9 张合法图片全部成功、触发器与约束在目录中的定义核对（10 条）。
+
+合计 **41 条用例**，全部需要 PostgreSQL 16（纯模型那 18 条除外）。
 
 ## 对接点（依赖其它工单的部分）
 
@@ -182,14 +196,16 @@ python scripts/collect_evidence.py --rows 2000
 
 ## 已知边界
 
-1. 「同一动态最多 9 张」由模型层 + 服务层 + 数据库 CHECK 三层保证，**没有用触发器**。
-   绕过服务层直接写 SQL 时，数据库只保证 sort 取值域与 (post_id, sort) 唯一，
-   不保证行数上限。取舍理由与后续升级路径见 `docs/db-tradeoffs.md`。
+1. 「同一动态最多 9 张」由模型层 + 服务层 + 行级 CHECK + **数据库触发器**四层保证，
+   绕过应用层直连 SQL 也写不进第 10 行（实测 SQLSTATE 23514）。触发器的覆盖范围限于
+   `INSERT` 与 `UPDATE OF post_id`；若有人 `UPDATE` 把软删行复活（清空 `deleted_at`），
+   该动作不在触发事件内。本单不提供复活接口，需要时把事件扩成 `UPDATE` 全字段即可，
+   见 `docs/db-tradeoffs.md` 第 6 节。
 2. `like_count` 与 `image_count` 是冗余计数，与明细行可能短暂不一致，需要接入方在
    批量增删时自行同步。
-3. `tags` 用 `VARCHAR(64)[]` 存数组，只在**数量**上有数据库约束（`cardinality <= 3`），
-   **取值域**（必须属于 6 个预设标签）由模型层校验保证。若需要数据库级取值约束，
-   后续可改成独立的 `member_post_tag` 枚举类型 + 关联表。
+3. `tags` 用 `VARCHAR(64)[]` 存数组，**数量**（`cardinality <= 3`）与**取值域**
+   （`tags <@ ARRAY[6 个预设标签]`）都有数据库 CHECK，模型层 `@validates` 只是先一步给出
+   友好错误。若将来标签需要可扩展（新增标签不免改迁移），再改成独立的标签表 + 关联表。
 4. 本单不实现审核流程、不实现计数器的定时对账任务、不提供 FastAPI 接口。
 
 ## 数据与保密

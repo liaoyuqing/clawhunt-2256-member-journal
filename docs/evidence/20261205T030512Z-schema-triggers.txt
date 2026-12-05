@@ -1,0 +1,28 @@
+trigger: trg_member_post_images_limit on member_post_images -> fn_member_post_images_limit
+CREATE TRIGGER trg_member_post_images_limit BEFORE INSERT OR UPDATE OF post_id ON review_2256.member_post_images FOR EACH ROW EXECUTE FUNCTION fn_member_post_images_limit()
+
+---- functions ----
+
+CREATE OR REPLACE FUNCTION review_2256.fn_member_post_images_limit()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+        DECLARE
+            active_count integer;
+        BEGIN
+            SELECT count(*) INTO active_count
+              FROM member_post_images
+             WHERE post_id = NEW.post_id
+               AND deleted_at IS NULL
+               AND id <> NEW.id;
+
+            IF active_count >= 9 THEN
+                RAISE EXCEPTION 'image limit exceeded: max 9 per post'
+                    USING ERRCODE = 'check_violation',
+                          DETAIL = 'post_id=' || NEW.post_id::text;
+            END IF;
+
+            RETURN NEW;
+        END;
+        $function$
+

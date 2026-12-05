@@ -111,6 +111,10 @@ def upgrade() -> None:
             name="ck_member_posts_tags_count",
         ),
         sa.CheckConstraint(
+            "tags <@ ARRAY['新品发布','融资动态','招聘','合作需求','活动回顾','日常']::varchar[]",
+            name="ck_member_posts_tags_preset",
+        ),
+        sa.CheckConstraint(
             "image_count >= 0 AND image_count <= 9",
             name="ck_member_posts_image_count_range",
         ),
@@ -175,9 +179,7 @@ def upgrade() -> None:
             name="fk_member_post_images_post_id_member_posts",
             ondelete="CASCADE",
         ),
-        sa.UniqueConstraint(
-            "post_id", "sort", name="uq_member_post_images_post_sort"
-        ),
+        # 部分唯一索引在下面单独创建（UniqueConstraint 不支持 WHERE 条件）
         sa.CheckConstraint(
             "sort >= 0 AND sort <= 8",
             name="ck_member_post_images_sort_range",
@@ -198,6 +200,14 @@ def upgrade() -> None:
         "member_post_images",
         ["post_id", "sort"],
         unique=False,
+    )
+    # 部分唯一索引：同一动态的「有效」图片不出现重复排序位（软删行不占用排序位）
+    op.create_index(
+        "uq_member_post_images_post_sort",
+        "member_post_images",
+        ["post_id", "sort"],
+        unique=True,
+        postgresql_where=sa.text("deleted_at IS NULL"),
     )
 
     # ---------------- member_post_likes ----------------
@@ -250,9 +260,54 @@ def upgrade() -> None:
         postgresql_where=sa.text("deleted_at IS NULL"),
     )
 
+    # ---------------- 图片数量上限：数据库侧触发器兜底 ----------------
+    # 行级 CHECK 只能约束「单个 sort 值在 0–8」，无法约束「同一动态的行数」；
+    # 这里用 BEFORE INSERT OR UPDATE OF post_id 触发器把「最多 9 张」也落到数据库。
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION fn_member_post_images_limit() RETURNS trigger
+        LANGUAGE plpgsql AS $fn$
+        DECLARE
+            active_count integer;
+        BEGIN
+            SELECT count(*) INTO active_count
+              FROM member_post_images
+             WHERE post_id = NEW.post_id
+               AND deleted_at IS NULL
+               AND id <> NEW.id;
+
+            IF active_count >= 9 THEN
+                RAISE EXCEPTION 'image limit exceeded: max 9 per post'
+                    USING ERRCODE = 'check_violation',
+                          DETAIL = 'post_id=' || NEW.post_id::text;
+            END IF;
+
+            RETURN NEW;
+        END;
+        $fn$;
+        """
+    )
+    op.execute(
+        """
+        CREATE TRIGGER trg_member_post_images_limit
+        BEFORE INSERT OR UPDATE OF post_id ON member_post_images
+        FOR EACH ROW EXECUTE FUNCTION fn_member_post_images_limit();
+        """
+    )
+
 
 def downgrade() -> None:
-    """降级：删表 + 删枚举类型（可完整回滚到 base）。"""
+    """降级：删表 + 删枚举类型（可完整回滚到 base）。
+
+    触发器必须先于它依赖的表被删除：DROP TRIGGER → DROP FUNCTION → DROP TABLE。
+    """
+    # 触发器随 member_post_images 删除，但函数是独立对象，需显式清理；
+    # 顺序：先删触发器，再删函数，最后才轮到表。
+    op.execute(
+        "DROP TRIGGER IF EXISTS trg_member_post_images_limit ON member_post_images"
+    )
+    op.execute("DROP FUNCTION IF EXISTS fn_member_post_images_limit()")
+
     op.drop_index(
         "uq_member_post_likes_active", table_name="member_post_likes"
     )
@@ -267,6 +322,9 @@ def downgrade() -> None:
     )
     op.drop_table("member_post_likes")
 
+    op.drop_index(
+        "uq_member_post_images_post_sort", table_name="member_post_images"
+    )
     op.drop_index(
         "ix_member_post_images_post_id", table_name="member_post_images"
     )

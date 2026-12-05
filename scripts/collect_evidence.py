@@ -91,6 +91,8 @@ def main() -> int:
     idx_rows = []
     cols_rows = []
     constraint_rows = []
+    trigger_rows = []
+    function_rows = []
     try:
         with engine.connect() as conn:
             version = conn.execute(text("SELECT version()")).scalar_one()
@@ -159,6 +161,27 @@ def main() -> int:
                 )
             ).fetchall()
 
+            # ---- 触发器与函数（图片数量上限兜底）----
+            trigger_rows = conn.execute(
+                text(
+                    "SELECT t.tgname, c.relname, t.tgfoid::regproc::text, "
+                    "       pg_get_triggerdef(t.oid) "
+                    "FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+                    "WHERE NOT t.tgisinternal "
+                    "  AND c.relnamespace = current_schema()::regnamespace "
+                    "ORDER BY t.tgname"
+                )
+            ).fetchall()
+
+            function_rows = conn.execute(
+                text(
+                    "SELECT p.proname, pg_get_functiondef(p.oid) "
+                    "FROM pg_proc p "
+                    "WHERE p.pronamespace = current_schema()::regnamespace "
+                    "  AND p.proname = 'fn_member_post_images_limit'"
+                )
+            ).fetchall()
+
             # ---- 约束 ----
             constraint_rows = conn.execute(
                 text(
@@ -210,6 +233,17 @@ def main() -> int:
             "| ".join(str(x) for x in r)
             for r in cols_rows
         ) + "\n"
+    )
+
+    _write(
+        out_dir,
+        stamp,
+        "schema-triggers.txt",
+        "\n\n".join(
+            "trigger: " + str(r[0]) + " on " + str(r[1]) + " -> " + str(r[2]) + "\n" + str(r[3])
+            for r in trigger_rows
+        ) + "\n\n---- functions ----\n\n"
+        + "\n".join(str(r[1]) for r in function_rows) + "\n"
     )
 
     _write(
