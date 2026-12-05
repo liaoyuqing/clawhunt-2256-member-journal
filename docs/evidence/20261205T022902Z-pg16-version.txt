@@ -1,4 +1,0 @@
-server_version: PostgreSQL 16.16 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 12.3.0 20230508 (Anolis OS 12.3.0-15), 64-bit
-extensions: [('vector', '0.8.7')]
-schema: review_2256
-captured_at_utc: 20261205T022902Z
